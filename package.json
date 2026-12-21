@@ -1,6 +1,6 @@
 {
   "name": "hooktestkit",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "A replay test harness for Claude Code hooks — run any hook command against fixture payloads, assert exit codes and JSON decisions, in CI or locally. Zero dependencies.",
   "license": "MIT",
   "author": "ecoreal",

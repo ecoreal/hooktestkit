@@ -8,17 +8,19 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-3fb96f.svg)](LICENSE)
 [![node](https://img.shields.io/badge/node-%E2%89%A518.17-339933)](package.json)
 [![dependencies](https://img.shields.io/badge/dependencies-0-339933)](package.json)
-[![tests](https://img.shields.io/badge/tests-15-5ba1f0)](#development)
+[![tests](https://img.shields.io/badge/tests-16-5ba1f0)](#development)
 
 [中文说明](README.zh-CN.md)
 
+<img src="docs/demo.gif" alt="hooktestkit replaying a PreToolUse hook: run-config shows it will fire, run feeds it an rm -rf payload and asserts exit code 2" width="100%">
+
 ```console
-$ hooktestkit run-config --event SessionStart
+$ hooktestkit run-config --event PreToolUse
 
-🪝 SessionStart · 1 个 hook 将被触发（样本「startup」）
-  ok  bash '/home/ec/.claude/hooks/herdr-agent-state.sh' session  ← user · 10s
+🪝 PreToolUse · 1 hook(s) will fire (sample "Bash")
+  ok  bash "$CLAUDE_PROJECT_DIR/hooks/guard-rm-rf.sh"  ← project · 10s
 
-  1/1 通过
+  1/1 passed · assertions: hooktestkit run --help
 ```
 
 Hook authors can only test by opening a real Claude Code session — and "my
@@ -46,10 +48,14 @@ npx hooktestkit list-events
 
 ```bash
 # TDD a hook: fixture in, assertions out (exit code 1 on mismatch)
-hooktestkit run "bash ./hooks/guard.sh" \
+hooktestkit run "bash ./hooks/guard-rm-rf.sh" \
   --event PreToolUse --tool Bash \
   --input '{"tool_input":{"command":"rm -rf /"}}' \
-  --expect-exit 2 --expect-decision block
+  --expect-exit 2
+
+# Hooks that answer with a JSON decision instead of exit code 2:
+hooktestkit run "node ./hooks/ask-first.js" --input @fixtures/write.json \
+  --expect-decision ask
 
 # Will my configured hooks fire, and do they pass?
 hooktestkit run-config --event SessionStart
@@ -59,6 +65,27 @@ hooktestkit run-config --event PreToolUse --matcher-sample "Bash"
 hooktestkit list-hooks            # every hook across the four settings layers
 hooktestkit list-events           # event registry + payload fields
 ```
+
+Hooks run the way Claude Code runs them: the payload arrives as JSON on stdin,
+the working directory is the project, and `CLAUDE_PROJECT_DIR` is set, so
+`"$CLAUDE_PROJECT_DIR/hooks/x.sh"` in your settings resolves exactly as in a
+real session.
+
+## Example: block `rm -rf`
+
+[`examples/guard-rm-rf/`](examples/guard-rm-rf/) is a complete project with a
+`PreToolUse` hook and the `.claude/settings.json` that registers it:
+
+```bash
+cd examples/guard-rm-rf
+hooktestkit run-config --event PreToolUse          # the hook fires and passes
+hooktestkit run "bash hooks/guard-rm-rf.sh" \
+  --input '{"tool_input":{"command":"rm -rf /tmp/data"}}' --expect-exit 2
+```
+
+The second command prints `exitCode: 2 (blocking)`, the hook's stderr, and
+`✓ all assertions passed` — the red/green loop for hooks, without opening a
+Claude Code session.
 
 ## The read-only guarantees
 
@@ -70,7 +97,7 @@ never touches the network. The only file it writes is one you asked for.
 
 ```bash
 git clone https://github.com/ecoreal/hooktestkit && cd hooktestkit
-npm test          # 15 tests with real subprocess replays, offline
+npm test          # 16 tests with real subprocess replays, offline
 ```
 
 CI: Ubuntu/macOS/Windows × Node 18/20/22/24.

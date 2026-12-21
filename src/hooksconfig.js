@@ -34,7 +34,7 @@ function readHooks(file) {
     if (!hooks || typeof hooks !== "object") return { hooks: {} };
     return { hooks };
   } catch (e) {
-    return { hooks: {}, error: `JSON 解析失败: ${e.message}` };
+    return { hooks: {}, error: `JSON parse failed: ${e.message}` };
   }
 }
 

@@ -13,12 +13,12 @@
 [English](README.md)
 
 ```console
-$ hooktestkit run-config --event SessionStart
+$ hooktestkit run-config --event PreToolUse
 
-🪝 SessionStart · 1 个 hook 将被触发（样本「startup」）
-  ok  bash '/home/ec/.claude/hooks/herdr-agent-state.sh' session  ← user · 10s
+🪝 PreToolUse · 1 hook(s) will fire (sample "Bash")
+  ok  bash "$CLAUDE_PROJECT_DIR/hooks/guard-rm-rf.sh"  ← project · 10s
 
-  1/1 通过
+  1/1 passed · assertions: hooktestkit run --help
 ```
 
 hook 作者只能开真实 Claude Code 会话来试 hook —— 而"hook 不触发"是官方

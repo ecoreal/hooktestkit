@@ -18,26 +18,26 @@ const red = (s) => `\x1b[31m${s}\x1b[0m`;
 const green = (s) => `\x1b[32m${s}\x1b[0m`;
 
 function usage(code = 0) {
-  console.log(`🪝 hooktestkit v${pkg.version} — Claude Code hooks 的回放测试台
+  console.log(`🪝 hooktestkit v${pkg.version} — a replay test harness for Claude Code hooks
 
-用法:
-  hooktestkit run "<hook 命令>" [选项]     把 payload 从 stdin 喂给 hook，报告结果
-  hooktestkit run-config --event <名>     实跑 settings 里该事件的全部 hook（respect matchers）
-  hooktestkit list-hooks [--event <名>]   列出各层 settings 配置的 hooks
-  hooktestkit list-events                 事件注册表与 payload 字段
+Usage:
+  hooktestkit run "<hook command>" [options]   feed a fixture payload to a hook on stdin, report the outcome
+  hooktestkit run-config --event <name>         run every hook configured for an event (matchers respected)
+  hooktestkit list-hooks [--event <name>]       list hooks from all settings layers
+  hooktestkit list-events                       event registry with payload fields
 
-run 选项:
-  --event <名>         事件名（默认 PreToolUse；完整清单见 list-events）
-  --input <json|文件>   payload 覆盖（内联 JSON 或 @文件）
-  --tool <名>          PreToolUse/PostToolUse 的 tool_name（默认 Bash）
-  --cwd <dir>          payload 的 cwd 与子进程工作目录
-  --timeout <秒>       hook 超时（默认 60，配置的 per-hook timeout 优先）
-  --expect-exit <n>    断言退出码（不符 → 退出码 1，TDD 工作流）
-  --expect-decision <d> 断言 JSON decision（如 block）
-  --expect-contains <s> 断言 stdout 包含该文本
+run options:
+  --event <name>       event name (default PreToolUse; see list-events)
+  --input <json|file>  payload overrides (inline JSON or @file)
+  --tool <name>        tool_name for PreToolUse/PostToolUse (default Bash)
+  --cwd <dir>          payload cwd and the hook's working directory
+  --timeout <seconds>  hook timeout (default 60; a configured per-hook timeout wins)
+  --expect-exit <n>    assert the exit code (mismatch → exit code 1, TDD workflow)
+  --expect-decision <d> assert the JSON decision (for example block)
+  --expect-contains <s> assert that stdout contains the text
   --home <dir> / --json / --no-color
 
-只读保证：除你指定的 hook 子进程本身外，不执行、不修改任何东西。`);
+Read-only guarantee: nothing is executed or modified except the hook subprocess you name.`);
   process.exit(code);
 }
 
@@ -89,16 +89,15 @@ function resolvePayload(flags) {
 async function cmdRun(flags) {
   const command = flags._[1];
   if (!command) {
-    console.error('hooktestkit run: 需要 hook 命令 —— hooktestkit run "bash ./hooks/x.sh" --event PreToolUse');
+    console.error('hooktestkit run: a hook command is required — hooktestkit run "bash ./hooks/x.sh" --event PreToolUse');
     process.exitCode = 1;
     return;
   }
   const { event, payload } = resolvePayload(flags);
   const timeout = Number.isFinite(flags.timeout) && flags.timeout > 0 ? flags.timeout : 60;
-  const result = await runHook(command, payload, {
-    timeout,
-    cwd: flags.cwd ? path.resolve(flags.cwd) : process.cwd(),
-  });
+  // Claude Code runs hooks with cwd and CLAUDE_PROJECT_DIR set to the project.
+  const hookCwd = flags.cwd ? path.resolve(flags.cwd) : process.cwd();
+  const result = await runHook(command, payload, { timeout, cwd: hookCwd, env: { CLAUDE_PROJECT_DIR: hookCwd } });
 
   if (flags.json) {
     console.log(JSON.stringify({ event, payload, result }, null, 2));
@@ -123,11 +122,11 @@ async function cmdRun(flags) {
   if (Object.values(expectations).some((v) => v !== undefined)) {
     const r = evaluate(result, expectations);
     if (!r.pass) {
-      console.error(`✗ 断言未满足:`);
+      console.error(`✗ assertions failed:`);
       for (const f of r.failed) console.error(`   ✗ ${f.name}`);
       process.exitCode = 1;
     } else {
-      console.log(green("✓ 全部断言通过"));
+      console.log(green("✓ all assertions passed"));
     }
   }
 }
@@ -144,32 +143,33 @@ function matcherSubjectFor(event, flags) {
 
 async function cmdRunConfig(flags) {
   const event = flags.event || "SessionStart";
-  const hooks = collectHooks({ event, projectDir: flags.cwd ? path.resolve(flags.cwd) : process.cwd(), home: flags.home });
+  const projectDir = flags.cwd ? path.resolve(flags.cwd) : process.cwd();
+  const hooks = collectHooks({ event, projectDir, home: flags.home });
   if (!hooks.length) {
-    console.log(`🪝 ${event} 没有配置任何 hook（检查的层见 list-hooks）`);
+    console.log(`🪝 ${event}: no hooks configured (see list-hooks for the settings layers checked)`);
     return;
   }
   const subject = matcherSubjectFor(event, flags);
   const mine = hooks.filter((h) => !h.error && matcherMatches(h.matcher, subject));
   const skipped = hooks.filter((h) => !h.error && !matcherMatches(h.matcher, subject));
   if (!mine.length) {
-    console.log(`🪝 ${event} 配置了 ${hooks.length} 个 hook，但没有一个的 matcher 命中样本「${subject}」（用 --matcher-sample 换样本）`);
+    console.log(`🪝 ${event}: ${hooks.length} hook(s) configured, but no matcher matches the sample "${subject}" (change it with --matcher-sample)`);
     for (const h of skipped) console.log(dim(`  ⊘ ${clip(h.command, 60)} · matcher: ${h.matcher}`));
     return;
   }
-  console.log(bold(`🪝 ${event} · ${mine.length} 个 hook 将被触发`) + dim(`（样本「${subject}」）`));
+  console.log(bold(`🪝 ${event} · ${mine.length} hook(s) will fire`) + dim(` (sample "${subject}")`));
   const results = [];
   for (const h of mine) {
-    const payload = buildPayload(event, {}, { cwd: process.cwd() });
-    const r = await runHook(h.command, payload, { timeout: (h.timeout || 60) });
+    const payload = buildPayload(event, {}, { cwd: projectDir });
+    const r = await runHook(h.command, payload, { timeout: (h.timeout || 60), cwd: projectDir, env: { CLAUDE_PROJECT_DIR: projectDir } });
     results.push(r);
     const paint = r.exitCode === 0 ? green("ok") : r.exitCode === 2 ? red("blocking") : red(`exit ${r.exitCode ?? "?"}`);
     console.log(`  ${paint}  ${h.command.slice(0, 66)}  ${dim(`← ${h.source.label} · ${h.timeout}s`)}`);
     if (r.stderr.trim()) console.log(red(`      stderr: ${r.stderr.trim().slice(0, 160)}`));
   }
-  for (const h of skipped) console.log(dim(`  ⊑ matcher 不命中: ${clip(h.command, 56)}`));
+  for (const h of skipped) console.log(dim(`  ⊑ matcher does not match: ${clip(h.command, 56)}`));
   const ok = results.filter((r) => r.exitCode === 0).length;
-  console.log(dim(`\n  ${ok}/${results.length} 通过 · 断言用法见 hooktestkit run --help`));
+  console.log(dim(`\n  ${ok}/${results.length} passed · assertions: hooktestkit run --help`));
 }
 
 // ---------- list-hooks / list-events ----------
@@ -184,7 +184,7 @@ function cmdListHooks(flags) {
     return;
   }
   if (!hooks.length) {
-    console.log("🪝 未发现任何 hook 配置（四个 settings 层都查过了）。");
+    console.log("🪝 no hook configuration found (all four settings layers checked).");
     return;
   }
   for (const h of hooks) {
@@ -197,12 +197,12 @@ function cmdListHooks(flags) {
 }
 
 function cmdListEvents() {
-  console.log(bold("🪝 事件注册表（payload 默认字段）"));
+  console.log(bold("🪝 Event registry (default payload fields)"));
   for (const [name, spec] of Object.entries(EVENTS)) {
     console.log(`\n  ${bold(name)}${spec.matcher ? dim(`  matcher: ${spec.matcher}`) : ""}`);
     console.log(dim(`    ${Object.keys(spec.fields).join(", ")}`));
   }
-  console.log(dim(`\n  未注册的事件名也能跑 —— payload 由 --input 提供。`));
+  console.log(dim(`\n  Unregistered event names work too — provide the payload with --input.`));
 }
 
 function clip(s, n) {

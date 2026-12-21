@@ -94,7 +94,7 @@ export function evaluate(result, { expectExit, expectDecision, expectContains } 
     checks.push({ name: `decision = ${expectDecision}`, pass: got === expectDecision });
   }
   if (expectContains) {
-    checks.push({ name: `stdout 含 "${expectContains}"`, pass: result.stdout.includes(expectContains) });
+    checks.push({ name: `stdout contains "${expectContains}"`, pass: result.stdout.includes(expectContains) });
   }
   const failed = checks.filter((c) => !c.pass);
   return { pass: failed.length === 0, checks, failed };

@@ -76,3 +76,12 @@ test("parseDecision: non-JSON stdout is null, plain text ignored", () => {
   assert.equal(parseDecision('{"no_decision_here": 1}'), null);
   assert.equal(parseDecision('{"decision":"approve"}').decision, "approve");
 });
+
+test("runHook: cwd and extra env reach the hook, as Claude Code sets them", desc(), async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "htk-env-"));
+  const r = await runHook(`node -e "console.log(process.cwd()); console.log(process.env.CLAUDE_PROJECT_DIR)"`, {}, { cwd: dir, env: { CLAUDE_PROJECT_DIR: dir } });
+  assert.equal(r.ok, true);
+  const [cwdLine, envLine] = r.stdout.trim().split("\n");
+  assert.equal(fs.realpathSync(cwdLine), fs.realpathSync(dir));
+  assert.equal(envLine, dir);
+});
