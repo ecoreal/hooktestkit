@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.2.0 — Unreleased
+## 0.2.0 — 2026-12-21
 
 - **English-first CLI.** All output and help text are now in English; the Chinese README remains as `README.zh-CN.md`.
 - **Fidelity fix.** Hooks now run with the project directory as the working directory and `CLAUDE_PROJECT_DIR` set, exactly as Claude Code does, so hooks written as `"$CLAUDE_PROJECT_DIR/hooks/x.sh"` resolve correctly instead of failing with a false negative.
