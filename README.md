@@ -39,9 +39,10 @@ decisions, pass/fail assertions — locally or in CI.
 ## Install
 
 ```bash
-npm install -g hooktestkit
+npm install -g github:ecoreal/hooktestkit   # straight from Git — works today
 # or run once, install nothing:
-npx hooktestkit list-events
+npx github:ecoreal/hooktestkit list-events
+# after the first npm release: npm install -g hooktestkit
 ```
 
 ## Usage

@@ -35,9 +35,9 @@ JSON、真实的退出码、真实的 JSON decision、pass/fail 断言 —— �
 ## 安装
 
 ```bash
-npm install -g hooktestkit
+npm install -g github:ecoreal/hooktestkit
 # 或者不装，直接跑一次：
-npx hooktestkit list-events
+npx github:ecoreal/hooktestkit list-events
 ```
 
 ## 用法
